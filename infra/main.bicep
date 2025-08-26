@@ -1,4 +1,4 @@
-targetScope = 'subscription'
+targetScope = 'resourceGroup'
 
 @minLength(1)
 @maxLength(64)
@@ -33,21 +33,19 @@ param apimSku string = 'Consumption'
 @description('Id of the user or app to assign application roles')
 param principalId string = ''
 
+var suffix = 'abc'
+
 var abbrs = loadJsonContent('./abbreviations.json')
-var resourceToken = toLower(uniqueString(subscription().id, environmentName, location))
+var resourceToken = toLower(uniqueString(subscription().id, environmentName, location, suffix))
 var tags = { 'azd-env-name': environmentName }
 
 // Organize resources in a resource group
-resource rg 'Microsoft.Resources/resourceGroups@2021-04-01' = {
-  name: !empty(resourceGroupName) ? resourceGroupName : '${abbrs.resourcesResourceGroups}${environmentName}'
-  location: location
-  tags: tags
-}
+
 
 // The application frontend
 module web './app/web-appservice-avm.bicep' = {
   name: 'web'
-  scope: rg
+  scope: resourceGroup()
   params: {
     name: !empty(webServiceName) ? webServiceName : '${abbrs.webSitesAppService}web-${resourceToken}'
     location: location
@@ -61,7 +59,7 @@ module web './app/web-appservice-avm.bicep' = {
 // The application backend
 module api './app/api-appservice-avm.bicep' = {
   name: 'api'
-  scope: rg
+  scope: resourceGroup()
   params: {
     name: !empty(apiServiceName) ? apiServiceName : '${abbrs.webSitesAppService}api-${resourceToken}'
     location: location
@@ -87,7 +85,7 @@ module api './app/api-appservice-avm.bicep' = {
 // Give the API access to KeyVault
 module accessKeyVault 'br/public:avm/res/key-vault/vault:0.3.5' = {
   name: 'accesskeyvault'
-  scope: rg
+  scope: resourceGroup()
   params: {
     name: keyVault.outputs.name
     enableRbacAuthorization: false
@@ -115,7 +113,7 @@ module accessKeyVault 'br/public:avm/res/key-vault/vault:0.3.5' = {
 // The application database
 module cosmos './app/db-avm.bicep' = {
   name: 'cosmos'
-  scope: rg
+  scope: resourceGroup()
   params: {
     accountName: !empty(cosmosAccountName) ? cosmosAccountName : '${abbrs.documentDBDatabaseAccounts}${resourceToken}'
     location: location
@@ -126,7 +124,7 @@ module cosmos './app/db-avm.bicep' = {
 // Give the API managed identity access to Cosmos DB using built-in Data Contributor role
 module apiCosmosRoleAssignment './app/cosmos-role-assignment.bicep' = {
   name: 'api-cosmos-role'
-  scope: rg
+  scope: resourceGroup()
   params: {
     cosmosAccountName: cosmos.outputs.accountName
     apiPrincipalId: api.outputs.SERVICE_API_IDENTITY_PRINCIPAL_ID
@@ -136,7 +134,7 @@ module apiCosmosRoleAssignment './app/cosmos-role-assignment.bicep' = {
 // Create an App Service Plan to group applications under the same payment plan and SKU
 module appServicePlan 'br/public:avm/res/web/serverfarm:0.1.0' = {
   name: 'appserviceplan'
-  scope: rg
+  scope: resourceGroup()
   params: {
     name: !empty(appServicePlanName) ? appServicePlanName : '${abbrs.webServerFarms}${resourceToken}'
     sku: {
@@ -153,7 +151,7 @@ module appServicePlan 'br/public:avm/res/web/serverfarm:0.1.0' = {
 // Create a keyvault to store secrets
 module keyVault 'br/public:avm/res/key-vault/vault:0.3.5' = {
   name: 'keyvault'
-  scope: rg
+  scope: resourceGroup()
   params: {
     name: !empty(keyVaultName) ? keyVaultName : '${abbrs.keyVaultVaults}${resourceToken}'
     location: location
@@ -169,7 +167,7 @@ module keyVault 'br/public:avm/res/key-vault/vault:0.3.5' = {
 // Monitor application with Azure Monitor
 module monitoring 'br/public:avm/ptn/azd/monitoring:0.1.0' = {
   name: 'monitoring'
-  scope: rg
+  scope: resourceGroup()
   params: {
     applicationInsightsName: !empty(applicationInsightsName) ? applicationInsightsName : '${abbrs.insightsComponents}${resourceToken}'
     logAnalyticsName: !empty(logAnalyticsName) ? logAnalyticsName : '${abbrs.operationalInsightsWorkspaces}${resourceToken}'
@@ -181,7 +179,7 @@ module monitoring 'br/public:avm/ptn/azd/monitoring:0.1.0' = {
 // Creates Azure API Management (APIM) service to mediate the requests between the frontend and the backend API
 module apim 'br/public:avm/res/api-management/service:0.2.0' = if (useAPIM) {
   name: 'apim-deployment'
-  scope: rg
+  scope: resourceGroup()
   params: {
     name: !empty(apimServiceName) ? apimServiceName : '${abbrs.apiManagementService}${resourceToken}'
     publisherEmail: 'noreply@microsoft.com'
@@ -210,7 +208,7 @@ module apim 'br/public:avm/res/api-management/service:0.2.0' = if (useAPIM) {
 //Configures the API settings for an api app within the Azure API Management (APIM) service.
 module apimApi 'br/public:avm/ptn/azd/apim-api:0.1.0' = if (useAPIM) {
   name: 'apim-api-deployment'
-  scope: rg
+  scope: resourceGroup()
   params: {
     apiBackendUrl: api.outputs.SERVICE_API_URI
     apiDescription: 'This is a simple Todo API'
