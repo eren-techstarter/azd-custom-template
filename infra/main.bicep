@@ -17,10 +17,8 @@ param apiServiceName string = ''
 param applicationInsightsDashboardName string = ''
 param applicationInsightsName string = ''
 param appServicePlanName string = ''
-param cosmosAccountName string = ''
 param keyVaultName string = ''
 param logAnalyticsName string = ''
-param resourceGroupName string = ''
 param webServiceName string = ''
 param apimServiceName string = ''
 
@@ -53,6 +51,7 @@ module web './app/web-appservice-avm.bicep' = {
     appServicePlanId: appServicePlan.outputs.resourceId
     appInsightResourceId: monitoring.outputs.applicationInsightsResourceId
     linuxFxVersion: 'node|20-lts'
+    apiBaseUrl: api.outputs.SERVICE_API_URI
   }
 }
 
@@ -72,13 +71,12 @@ module api './app/api-appservice-avm.bicep' = {
     }
     appSettings: {
       AZURE_KEY_VAULT_ENDPOINT: keyVault.outputs.uri
-      AZURE_COSMOS_DATABASE_NAME: cosmos.outputs.databaseName
-      AZURE_COSMOS_ENDPOINT: cosmos.outputs.endpoint
-      API_ALLOW_ORIGINS: web.outputs.SERVICE_WEB_URI
       SCM_DO_BUILD_DURING_DEPLOYMENT: true
+      NODE_ENV: 'production'
+      WEBSITE_CORS_ALLOWED_ORIGINS: '*'
+      WEBSITE_CORS_SUPPORT_CREDENTIALS: false
     }
     appInsightResourceId: monitoring.outputs.applicationInsightsResourceId
-    allowedOrigins: [ web.outputs.SERVICE_WEB_URI ]
   }
 }
 
@@ -107,27 +105,6 @@ module accessKeyVault 'br/public:avm/res/key-vault/vault:0.3.5' = {
         }
       }
     ]
-  }
-}
-
-// The application database
-module cosmos './app/db-avm.bicep' = {
-  name: 'cosmos'
-  scope: resourceGroup()
-  params: {
-    accountName: !empty(cosmosAccountName) ? cosmosAccountName : '${abbrs.documentDBDatabaseAccounts}${resourceToken}'
-    location: location
-    tags: tags
-  }
-}
-
-// Give the API managed identity access to Cosmos DB using built-in Data Contributor role
-module apiCosmosRoleAssignment './app/cosmos-role-assignment.bicep' = {
-  name: 'api-cosmos-role'
-  scope: resourceGroup()
-  params: {
-    cosmosAccountName: cosmos.outputs.accountName
-    apiPrincipalId: api.outputs.SERVICE_API_IDENTITY_PRINCIPAL_ID
   }
 }
 
@@ -215,16 +192,12 @@ module apimApi 'br/public:avm/ptn/azd/apim-api:0.1.0' = if (useAPIM) {
     apiDisplayName: 'Simple Todo API'
     apiName: 'todo-api'
     apiPath: 'todo'
-    name: useAPIM ? apim.outputs.name : ''
+    name: !empty(apimServiceName) ? apimServiceName : '${abbrs.apiManagementService}${resourceToken}'
     webFrontendUrl: web.outputs.SERVICE_WEB_URI
     location: location
     apiAppName: api.outputs.SERVICE_API_NAME
   }
 }
-
-// Data outputs
-output AZURE_COSMOS_DATABASE_NAME string = cosmos.outputs.databaseName
-output AZURE_COSMOS_ENDPOINT string = cosmos.outputs.endpoint
 
 // App outputs
 output APPLICATIONINSIGHTS_CONNECTION_STRING string = monitoring.outputs.applicationInsightsConnectionString
@@ -232,7 +205,7 @@ output AZURE_KEY_VAULT_ENDPOINT string = keyVault.outputs.uri
 output AZURE_KEY_VAULT_NAME string = keyVault.outputs.name
 output AZURE_LOCATION string = location
 output AZURE_TENANT_ID string = tenant().tenantId
-output API_BASE_URL string = useAPIM ? apimApi.outputs.serviceApiUri : api.outputs.SERVICE_API_URI
+output API_BASE_URL string = api.outputs.SERVICE_API_URI
 output REACT_APP_WEB_BASE_URL string = web.outputs.SERVICE_WEB_URI
 output USE_APIM bool = useAPIM
-output SERVICE_API_ENDPOINTS array = useAPIM ? [ apimApi.outputs.serviceApiUri, api.outputs.SERVICE_API_URI ]: []
+output SERVICE_API_ENDPOINTS array = [ api.outputs.SERVICE_API_URI ]

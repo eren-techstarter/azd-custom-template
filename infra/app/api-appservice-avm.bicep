@@ -2,7 +2,6 @@ param name string
 param location string = resourceGroup().location
 param tags object = {}
 
-param allowedOrigins array = []
 param appCommandLine string?
 param appInsightResourceId string
 param appServicePlanId string
@@ -35,9 +34,6 @@ module api 'br/public:avm/res/web/site:0.6.0' = {
       systemAssigned: true
     }
     siteConfig: union(siteConfig, {
-      cors: {
-        allowedOrigins: union(['https://portal.azure.com', 'https://ms.portal.azure.com'], allowedOrigins)
-      }
       appCommandLine: appCommandLine
     })
     appSettingsKeyValuePairs: union(
